@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="space">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ZIPTOR | ByteRaptor Solutions</title>
+<meta name="description" content="ZIPTOR — Fast file compression and decompression. ByteRaptor Solutions.">
+<meta name="theme-color" content="#04000f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ZIPTOR">
+<link rel="manifest" href="ziptor-manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&family=Barlow+Condensed:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════
+   RESET & TOKENS
+═══════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --void:    #04000f;
+  --deep:    #080018;
+  --panel:   rgba(10,4,28,0.88);
+  --panelb:  rgba(16,6,40,0.94);
+  --violet:  #7c3aed;
+  --violet2: #a855f7;
+  --violet3: #c084fc;
+  --vdim:    rgba(124,58,237,0.10);
+  --vglow:   rgba(124,58,237,0.35);
+  --vpulse:  rgba(168,85,247,0.55);
+  --vborder: rgba(124,58,237,0.18);
+  --cyan:    #22d3ee;
+  --green:   #4ade80;
+  --red:     #f87171;
+  --amber:   #fbbf24;
+  --white:   #f0e8ff;
+  --dim:     rgba(210,190,240,0.62);
+  --muted:   rgba(150,120,200,0.38);
+  --border:  rgba(124,58,237,0.14);
+  --codebg:  rgba(4,0,15,0.92);
+  --ff-d:    'Bebas Neue', sans-serif;
+  --ff-b:    'Barlow Condensed', sans-serif;
+  --ff-m:    'Space Mono', monospace;
+  --ease:    cubic-bezier(0.23,1,0.32,1);
+  --r:       14px;
+}
+
+html,body{
+  min-height:100%;
+  background:var(--void);
+  font-family:var(--ff-b);
+  color:var(--white);
+  overflow-x:hidden;
+  cursor:crosshair;
+}
+
+/* ═══════════════════════════════════════════
+   BACKGROUND
+═══════════════════════════════════════════ */
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg::before{
+  content:'';position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 70% 50% at 15% 10%, rgba(124,58,237,0.13) 0%,transparent 55%),
+    radial-gradient(ellipse 50% 60% at 85% 90%, rgba(168,85,247,0.08) 0%,transparent 50%),
+    radial-gradient(ellipse 40% 40% at 50% 45%, rgba(34,211,238,0.04) 0%,transparent 60%);
+  animation:meshPulse 18s ease-in-out infinite alternate;
+}
+.bg::after{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent 0,transparent 3px,rgba(124,58,237,0.018) 3px,rgba(124,58,237,0.018) 4px);
+}
+@keyframes meshPulse{
+  0%{opacity:.7;transform:scale(1);}
+  100%{opacity:1;transform:scale(1.04);}
+}
+
+canvas#ptx{position:absolute;inset:0;opacity:.4;}
+
+.orb{position:absolute;border-radius:50%;filter:blur(90px);pointer-events:none;animation:orbDrift linear infinite;}
+.o1{width:400px;height:400px;top:-100px;right:-80px;
+    background:radial-gradient(circle,rgba(124,58,237,0.16),transparent 70%);
+    animation-duration:26s;}
+.o2{width:300px;height:300px;bottom:-80px;left:-60px;
+    background:radial-gradient(circle,rgba(168,85,247,0.11),transparent 70%);
+    animation-duration:32s;animation-delay:-10s;}
+.o3{width:220px;height:220px;top:40%;left:60%;
+    background:radial-gradient(circle,rgba(34,211,238,0.07),transparent 70%);
+    animation-duration:20s;animation-delay:-6s;}
+@keyframes orbDrift{
+  0%{opacity:0;transform:scale(.8);}15%{opacity:1;}
+  85%{opacity:1;}100%{opacity:0;transform:scale(1.3) translate(20px,-30px);}
+}
+
+/* ═══════════════════════════════════════════
+   CURSOR
+═══════════════════════════════════════════ */
+.cur-r{position:fixed;width:28px;height:28px;border:1.5px solid var(--violet2);border-radius:50%;pointer-events:none;z-index:9999;top:0;left:0;will-change:transform;transition:width .2s var(--ease),height .2s var(--ease),opacity .2s;opacity:.6;display:none;}
+.cur-d{position:fixed;width:5px;height:5px;background:var(--violet2);border-radius:50%;pointer-events:none;z-index:9999;top:0;left:0;transform:translate(-50%,-50%);box-shadow:0 0 8px var(--vglow);display:none;}
+
+/* ═══════════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════════ */
+#app{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 16px 60px;}
+
+/* ═══════════════════════════════════════════
+   TOP BAR
+═══════════════════════════════════════════ */
+.topbar{
+  width:100%;max-width:860px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 22px;margin-bottom:24px;
+  background:var(--panelb);
+  border:1px solid var(--border);
+  border-radius:0 0 var(--r) var(--r);
+  backdrop-filter:blur(22px) saturate(160%);
+  -webkit-backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:0 4px 40px rgba(124,58,237,0.08);
+  animation:slideDown .5s var(--ease) both;
+  position:sticky;top:0;z-index:50;
+}
+@keyframes slideDown{from{opacity:0;transform:translateY(-16px);}to{opacity:1;transform:translateY(0);}}
+
+.brand{display:flex;align-items:center;gap:10px;}
+.brand-z{
+  font-family:var(--ff-d);font-size:22px;letter-spacing:.14em;
+  color:var(--violet2);text-shadow:0 0 20px var(--vglow);
+  line-height:1;
+}
+.brand-tag{
+  font-family:var(--ff-m);font-size:8px;
+  color:var(--muted);letter-spacing:.1em;margin-top:2px;
+}
+.brand-ver{
+  font-family:var(--ff-m);font-size:8px;
+  color:var(--violet3);
+  background:var(--vdim);border:1px solid rgba(124,58,237,0.2);
+  padding:1px 7px;border-radius:4px;letter-spacing:.08em;
+  margin-top:3px;display:inline-block;
+}
+.topbar-right{display:flex;gap:7px;align-items:center;}
+.pill{
+  padding:3px 10px;
+  background:var(--vdim);border:1px solid var(--vborder);
+  border-radius:20px;font-family:var(--ff-m);
+  font-size:8.5px;color:var(--muted);letter-spacing:.06em;
+}
+#net-pill{transition:color .3s;}
+#status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 7px rgba(74,222,128,0.5);animation:sPulse 2s ease-in-out infinite;}
+@keyframes sPulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+/* ═══════════════════════════════════════════
+   HERO
+═══════════════════════════════════════════ */
+.hero{
+  width:100%;max-width:860px;
+  text-align:center;padding:10px 0 28px;
+  animation:fadeUp .6s .1s var(--ease) both;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px);}to{opacity:1;transform:translateY(0);}}
+
+.hero-title{
+  font-family:var(--ff-d);
+  font-size:clamp(52px,12vw,100px);
+  letter-spacing:.08em;line-height:.9;
+  color:var(--white);
+}
+.hero-title span{
+  color:var(--violet2);
+  text-shadow:0 0 50px var(--vglow),0 0 100px rgba(124,58,237,0.2);
+}
+.hero-sub{
+  font-family:var(--ff-m);font-size:11px;
+  color:var(--muted);letter-spacing:.18em;
+  margin-top:10px;
+}
+.hero-badges{
+  display:flex;gap:8px;flex-wrap:wrap;justify-content:center;
+  margin-top:16px;
+}
+.hbadge{
+  padding:4px 12px;
+  background:var(--vdim);border:1px solid var(--vborder);
+  border-radius:20px;font-family:var(--ff-m);
+  font-size:8.5px;color:rgba(192,132,252,0.7);letter-spacing:.07em;
+}
+
+/* ═══════════════════════════════════════════
+   MODE TABS
+═══════════════════════════════════════════ */
+.mode-tabs{
+  width:100%;max-width:860px;
+  display:flex;gap:5px;padding:5px;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:var(--r);backdrop-filter:blur(20px);
+  animation:fadeUp .6s .2s var(--ease) both;
+  margin-bottom:16px;
+}
+.mtab{
+  flex:1;padding:12px 8px;
+  background:transparent;border:1px solid transparent;
+  border-radius:10px;cursor:pointer;
+  font-family:var(--ff-b);font-size:14px;font-weight:600;
+  color:var(--dim);letter-spacing:.06em;
+  transition:all .3s var(--ease);
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.mtab-icon{font-size:18px;transition:transform .3s var(--ease);}
+.mtab-lbl{font-size:10px;letter-spacing:.09em;}
+.mtab:hover{color:var(--violet3);background:rgba(124,58,237,0.06);}
+.mtab.active{
+  color:var(--violet2);
+  background:linear-gradient(135deg,rgba(124,58,237,0.15),rgba(80,0,160,0.1));
+  border-color:rgba(124,58,237,0.28);
+  box-shadow:0 0 22px rgba(124,58,237,0.12),inset 0 1px 0 rgba(124,58,237,0.15);
+  text-shadow:0 0 12px var(--vglow);
+}
+.mtab.active .mtab-icon{transform:scale(1.2);filter:drop-shadow(0 0 6px var(--vglow));}
+
+/* ═══════════════════════════════════════════
+   GLASS CARD
+═══════════════════════════════════════════ */
+.card{
+  width:100%;max-width:860px;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:18px;
+  backdrop-filter:blur(22px) saturate(160%);
+  -webkit-backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:0 0 60px rgba(124,58,237,0.05),0 24px 60px rgba(0,0,0,.55),
+             inset 0 1px 0 rgba(124,58,237,0.08);
+  overflow:hidden;
+  animation:fadeUp .6s .3s var(--ease) both;
+  transition:box-shadow .3s;
+}
+.card-hdr{
+  padding:16px 22px 12px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;
+  background:linear-gradient(to right,rgba(124,58,237,0.07),transparent);
+  position:relative;
+}
+.card-hdr::after{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(to right,var(--violet),rgba(124,58,237,0.2),transparent);
+}
+.card-hico{
+  width:32px;height:32px;background:var(--vdim);
+  border:1px solid var(--vborder);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;font-size:15px;
+}
+.card-htitle{
+  font-family:var(--ff-d);font-size:15px;letter-spacing:.1em;
+  color:var(--violet2);text-shadow:0 0 12px var(--vglow);
+}
+.card-hsub{font-family:var(--ff-m);font-size:9px;color:var(--muted);}
+.card-body{padding:20px 22px;}
+
+/* ═══════════════════════════════════════════
+   DROP ZONE
+═══════════════════════════════════════════ */
+.dz{
+  border:2px dashed rgba(124,58,237,0.18);
+  border-radius:12px;padding:36px 20px;
+  text-align:center;cursor:pointer;
+  transition:all .3s var(--ease);
+  background:rgba(4,0,15,0.4);
+  position:relative;overflow:hidden;
+  min-height:160px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.dz::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at center,rgba(124,58,237,0.07),transparent 70%);
+  opacity:0;transition:opacity .3s;
+}
+.dz:hover::before,.dz.over::before{opacity:1;}
+.dz:hover,.dz.over{border-color:rgba(124,58,237,0.45);background:rgba(124,58,237,0.04);}
+.dz-icon{font-size:40px;display:block;margin-bottom:10px;}
+.dz-title{font-size:16px;font-weight:600;color:var(--dim);letter-spacing:.04em;}
+.dz-sub{font-family:var(--ff-m);font-size:10px;color:var(--muted);margin-top:4px;}
+input[type="file"]{display:none;}
+
+/* File list */
+.file-list{display:flex;flex-direction:column;gap:8px;margin-top:16px;}
+.file-item{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 14px;
+  background:rgba(4,0,15,0.6);
+  border:1px solid rgba(124,58,237,0.1);
+  border-radius:10px;
+  transition:all .3s;
+}
+.file-item:hover{border-color:rgba(124,58,237,0.25);background:rgba(124,58,237,0.04);}
+.fi-icon{font-size:20px;flex-shrink:0;}
+.fi-name{
+  font-family:var(--ff-m);font-size:11px;color:var(--white);
+  flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.fi-size{font-family:var(--ff-m);font-size:10px;color:var(--muted);flex-shrink:0;}
+.fi-remove{
+  background:none;border:none;color:var(--muted);cursor:pointer;
+  font-size:16px;padding:2px 6px;transition:color .2s;flex-shrink:0;
+}
+.fi-remove:hover{color:var(--red);}
+
+/* ═══════════════════════════════════════════
+   STATS GRID
+═══════════════════════════════════════════ */
+.stats-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  margin:20px 0;
+}
+.stat{
+  background:rgba(4,0,15,0.6);
+  border:1px solid rgba(124,58,237,0.1);
+  border-radius:10px;padding:14px 12px;
+  text-align:center;transition:all .3s;
+}
+.stat:hover{border-color:rgba(124,58,237,0.2);}
+.stat-lbl{font-family:var(--ff-m);font-size:8.5px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;}
+.stat-val{font-family:var(--ff-d);font-size:22px;letter-spacing:.06em;color:var(--violet2);}
+.stat-val.green{color:var(--green);}
+.stat-val.red{color:var(--red);}
+.stat-val.amber{color:var(--amber);}
+.stat-val.cyan{color:var(--cyan);}
+.stat-sub{font-family:var(--ff-m);font-size:8px;color:var(--muted);margin-top:2px;}
+
+/* ═══════════════════════════════════════════
+   ACTION BUTTON
+═══════════════════════════════════════════ */
+.action-btn{
+  width:100%;padding:15px;
+  background:linear-gradient(135deg,rgba(124,58,237,0.14),rgba(80,0,160,0.10));
+  border:1px solid rgba(124,58,237,0.32);
+  border-radius:12px;cursor:pointer;
+  font-family:var(--ff-d);font-size:18px;letter-spacing:.2em;
+  color:var(--violet2);text-shadow:0 0 14px var(--vglow);
+  transition:all .3s var(--ease);
+  position:relative;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+}
+.action-btn::after{
+  content:'';position:absolute;top:0;left:-100%;width:40%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.05),transparent);
+  transition:left .6s;
+}
+.action-btn:hover::after{left:150%;}
+.action-btn:hover{
+  border-color:var(--violet2);
+  box-shadow:0 0 32px var(--vglow),inset 0 1px 0 rgba(124,58,237,0.18);
+  transform:translateY(-1px);
+}
+.action-btn:active{transform:translateY(0);}
+.action-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none;}
+
+/* ═══════════════════════════════════════════
+   PROGRESS BAR
+═══════════════════════════════════════════ */
+.prog-wrap{margin:14px 0;display:none;}
+.prog-wrap.show{display:block;}
+.prog-label{font-family:var(--ff-m);font-size:10px;color:var(--muted);letter-spacing:.08em;margin-bottom:5px;display:flex;justify-content:space-between;}
+.prog-track{height:6px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:3px;width:0%;transition:width .3s var(--ease);
+  background:linear-gradient(to right,var(--violet),var(--violet3));
+  box-shadow:0 0 10px var(--vglow);}
+
+/* ═══════════════════════════════════════════
+   RESULTS
+═══════════════════════════════════════════ */
+.results{display:none;margin-top:18px;animation:fadeUp .4s var(--ease) both;}
+.results.show{display:block;}
+
+.result-files{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;}
+.rf-item{
+  display:flex;align-items:center;gap:10px;
+  padding:12px 16px;
+  background:rgba(4,0,15,0.6);
+  border:1px solid rgba(74,222,128,0.15);
+  border-radius:10px;
+}
+.rf-info{flex:1;min-width:0;}
+.rf-name{font-family:var(--ff-m);font-size:11px;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.rf-meta{font-family:var(--ff-m);font-size:9.5px;color:var(--muted);margin-top:2px;}
+.rf-savings{font-family:var(--ff-d);font-size:18px;color:var(--green);flex-shrink:0;}
+.dl-btn{
+  padding:7px 14px;
+  background:linear-gradient(135deg,rgba(74,222,128,0.12),rgba(0,100,60,0.08));
+  border:1px solid rgba(74,222,128,0.25);
+  border-radius:8px;cursor:pointer;
+  font-family:var(--ff-d);font-size:11px;letter-spacing:.12em;
+  color:var(--green);transition:all .25s;flex-shrink:0;
+}
+.dl-btn:hover{box-shadow:0 0 16px rgba(74,222,128,0.25);border-color:var(--green);}
+
+/* ═══════════════════════════════════════════
+   INFO CARDS (how compression works)
+═══════════════════════════════════════════ */
+.info-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:10px;margin-top:16px;
+}
+.ic{
+  background:rgba(4,0,15,0.6);
+  border:1px solid rgba(124,58,237,0.1);
+  border-radius:10px;padding:14px;
+  transition:all .3s var(--ease);
+}
+.ic:hover{border-color:rgba(124,58,237,0.25);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.5);}
+.ic::before{
+  content:'';display:block;height:1px;
+  background:linear-gradient(to right,var(--violet),transparent);
+  margin-bottom:10px;opacity:.4;
+}
+.ic-lbl{font-family:var(--ff-m);font-size:8.5px;color:var(--muted);letter-spacing:.1em;margin-bottom:5px;}
+.ic-val{font-family:var(--ff-d);font-size:16px;color:var(--violet2);letter-spacing:.06em;}
+.ic-sub{font-family:var(--ff-b);font-size:10px;color:var(--dim);margin-top:4px;line-height:1.5;}
+
+/* File type guide */
+.type-table{width:100%;border-collapse:collapse;margin-top:10px;}
+.type-table th{
+  font-family:var(--ff-m);font-size:9px;color:var(--muted);
+  letter-spacing:.1em;text-align:left;padding:8px 10px;
+  border-bottom:1px solid var(--border);
+}
+.type-table td{
+  font-family:var(--ff-b);font-size:12px;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid rgba(124,58,237,0.06);
+}
+.type-table tr:last-child td{border-bottom:none;}
+.savings-bar{
+  height:8px;border-radius:4px;display:inline-block;
+  min-width:8px;
+}
+
+/* ═══════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════ */
+#toast{
+  position:fixed;bottom:22px;left:50%;
+  transform:translateX(-50%) translateY(80px);
+  padding:10px 22px;background:var(--panelb);
+  border:1px solid var(--border);border-radius:40px;
+  backdrop-filter:blur(20px);
+  font-family:var(--ff-b);font-size:13px;font-weight:500;
+  color:var(--white);z-index:9000;
+  transition:all .4s var(--ease);white-space:nowrap;pointer-events:none;
+  box-shadow:0 8px 28px rgba(0,0,0,.5);
+}
+#toast.show{transform:translateX(-50%) translateY(0);}
+#toast.ok{border-color:rgba(74,222,128,0.3);color:var(--green);}
+#toast.err{border-color:rgba(248,113,113,0.3);color:var(--red);}
+#toast.warn{border-color:rgba(251,191,36,0.3);color:var(--amber);}
+
+/* ═══════════════════════════════════════════
+   INSTALL BANNER
+═══════════════════════════════════════════ */
+#ib{
+  position:fixed;bottom:70px;left:50%;
+  transform:translateX(-50%) translateY(120px);
+  width:min(440px,calc(100% - 28px));
+  background:var(--panelb);border:1px solid var(--vborder);
+  border-radius:var(--r);backdrop-filter:blur(22px);
+  box-shadow:0 0 50px var(--vglow),0 24px 60px rgba(0,0,0,.8);
+  padding:14px 18px;display:flex;align-items:center;gap:12px;
+  z-index:8000;opacity:0;transition:all .45s var(--ease);
+}
+#ib.show{transform:translateX(-50%) translateY(0);opacity:1;}
+.ib-ico{width:40px;height:40px;background:var(--vdim);border:1px solid var(--vborder);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;}
+.ib-t{flex:1;min-width:0;}
+.ib-title{font-family:var(--ff-d);font-size:12px;color:var(--violet2);letter-spacing:.1em;margin-bottom:2px;}
+.ib-sub{font-family:var(--ff-b);font-size:11px;color:var(--dim);line-height:1.4;}
+.ib-btns{display:flex;flex-direction:column;gap:5px;flex-shrink:0;}
+
+/* ═══════════════════════════════════════════
+   SCROLLBAR
+═══════════════════════════════════════════ */
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:rgba(0,0,0,.2);}
+::-webkit-scrollbar-thumb{background:rgba(124,58,237,0.2);border-radius:3px;}
+::-webkit-scrollbar-thumb:hover{background:rgba(124,58,237,0.35);}
+
+/* ═══════════════════════════════════════════
+   SECTIONS
+═══════════════════════════════════════════ */
+.section{display:none;width:100%;max-width:860px;flex-direction:column;gap:14px;}
+.section.active{display:flex;animation:fadeUp .4s var(--ease) both;}
+.divider{height:1px;background:linear-gradient(to right,transparent,var(--border),transparent);margin:8px 0;}
+
+/* ═══════════════════════════════════════════
+   MINI BTN
+═══════════════════════════════════════════ */
+.mini-btn{
+  padding:9px 18px;background:var(--vdim);
+  border:1px solid var(--vborder);border-radius:8px;cursor:pointer;
+  font-family:var(--ff-d);font-size:12px;letter-spacing:.12em;
+  color:var(--violet2);transition:all .25s;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.mini-btn:hover{box-shadow:0 0 16px var(--vglow);border-color:var(--violet2);}
+.mini-btn-ghost{background:transparent;color:var(--muted);border-color:var(--border);}
+.mini-btn-ghost:hover{color:var(--white);box-shadow:none;}
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════ */
+@media(max-width:600px){
+  .topbar{padding:10px 16px;}
+  .stats-grid{grid-template-columns:1fr 1fr;}
+  .stats-grid .stat:last-child{grid-column:span 2;}
+  .card-body{padding:16px;}
+  .info-grid{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+
+<div class="bg"></div>
+<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+<canvas id="ptx"></canvas>
+<div class="cur-r" id="cr"></div>
+<div class="cur-d" id="cd"></div>
+<div id="toast"></div>
+
+<!-- Install Banner -->
+<div id="ib">
+  <div class="ib-ico">🗜️</div>
+  <div class="ib-t">
+    <div class="ib-title">INSTALL ZIPTOR</div>
+    <div class="ib-sub">Add to home screen — compress files offline anytime.</div>
+  </div>
+  <div class="ib-btns">
+    <button class="mini-btn" onclick="doInstall()" style="font-size:10px;padding:7px 14px;">INSTALL</button>
+    <button onclick="hideIB()" style="background:none;border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-family:var(--ff-b);font-size:11px;color:var(--muted);cursor:pointer;">Later</button>
+  </div>
+</div>
+
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div>
+        <div class="brand-z">ZIPTOR</div>
+        <div class="brand-tag">BYTERAPTORSOLUTIONS</div>
+        <div class="brand-ver">v1.0</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="pill">DEFLATE</span>
+      <span class="pill">ZIP</span>
+      <span class="pill" id="net-pill">● ONLINE</span>
+      <div id="status-dot"></div>
+    </div>
+  </div>
+
+  <!-- HERO -->
+  <div class="hero">
+    <h1 class="hero-title">ZIP<span>TOR</span></h1>
+    <p class="hero-sub">COMPRESS · DECOMPRESS · ANALYSE · OFFLINE-FIRST</p>
+    <div class="hero-badges">
+      <span class="hbadge">DEFLATE ALGORITHM</span>
+      <span class="hbadge">BATCH FILES</span>
+      <span class="hbadge">WORKS OFFLINE</span>
+      <span class="hbadge">PHONE & PC</span>
+      <span class="hbadge">BYTERAPTORSOLUTIONS</span>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="mode-tabs">
+    <button class="mtab active" id="t-compress" onclick="goTab('compress')">
+      <span class="mtab-icon">🗜️</span><span class="mtab-lbl">COMPRESS</span>
+    </button>
+    <button class="mtab" id="t-decompress" onclick="goTab('decompress')">
+      <span class="mtab-icon">📦</span><span class="mtab-lbl">DECOMPRESS</span>
+    </button>
+    <button class="mtab" id="t-analyse" onclick="goTab('analyse')">
+      <span class="mtab-icon">📊</span><span class="mtab-lbl">ANALYSE</span>
+    </button>
+    <button class="mtab" id="t-guide" onclick="goTab('guide')">
+      <span class="mtab-icon">📖</span><span class="mtab-lbl">HOW IT WORKS</span>
+    </button>
+  </div>
+
+  <!-- ═══ COMPRESS ═══ -->
+  <div class="section active" id="s-compress">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">🗜️</div>
+        <div>
+          <div class="card-htitle">COMPRESS FILES</div>
+          <div class="card-hsub">Add multiple files · Download as a single .zip</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="dz" id="dz-c"
+             onclick="document.getElementById('fi-c').click()"
+             ondragover="dzo(event,'dz-c')" ondragleave="dzl('dz-c')"
+             ondrop="dzd(event,'fi-c','dz-c')">
+          <input type="file" id="fi-c" multiple onchange="addFiles(this,'c')">
+          <span class="dz-icon">📂</span>
+          <div class="dz-title">Drop files here or tap to browse</div>
+          <div class="dz-sub">Any file type · Multiple files supported · All processed in your browser</div>
+        </div>
+        <div class="file-list" id="fl-c"></div>
+
+        <div id="comp-controls" style="display:none;margin-top:16px;">
+          <div class="stats-grid" id="pre-stats">
+            <div class="stat">
+              <div class="stat-lbl">Files</div>
+              <div class="stat-val cyan" id="s-count">0</div>
+              <div class="stat-sub">selected</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Total Size</div>
+              <div class="stat-val" id="s-total">0 KB</div>
+              <div class="stat-sub">before compression</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Est. Saving</div>
+              <div class="stat-val amber" id="s-est">—</div>
+              <div class="stat-sub">approximate</div>
+            </div>
+          </div>
+          <div class="prog-wrap" id="prog-c">
+            <div class="prog-label">
+              <span id="prog-c-lbl">Compressing…</span>
+              <span id="prog-c-pct">0%</span>
+            </div>
+            <div class="prog-track"><div class="prog-fill" id="prog-c-fill"></div></div>
+          </div>
+          <button class="action-btn" id="btn-compress" onclick="doCompress()">
+            <span>🗜️</span><span>COMPRESS & DOWNLOAD</span>
+          </button>
+        </div>
+
+        <div class="results" id="res-c">
+          <div class="divider"></div>
+          <div class="stats-grid">
+            <div class="stat">
+              <div class="stat-lbl">Original</div>
+              <div class="stat-val" id="r-orig">—</div>
+              <div class="stat-sub">before</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Compressed</div>
+              <div class="stat-val green" id="r-comp">—</div>
+              <div class="stat-sub">after</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Saved</div>
+              <div class="stat-val green" id="r-saved">—</div>
+              <div class="stat-sub">space freed</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
+            <button class="mini-btn" id="dl-zip-btn">⬇️ DOWNLOAD ZIP</button>
+            <button class="mini-btn mini-btn-ghost" onclick="resetCompress()">↺ COMPRESS MORE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ DECOMPRESS ═══ -->
+  <div class="section" id="s-decompress">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">📦</div>
+        <div>
+          <div class="card-htitle">DECOMPRESS / UNZIP</div>
+          <div class="card-hsub">Extract a .zip file · Download each file individually</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="dz" id="dz-d"
+             onclick="document.getElementById('fi-d').click()"
+             ondragover="dzo(event,'dz-d')" ondragleave="dzl('dz-d')"
+             ondrop="dzd(event,'fi-d','dz-d')">
+          <input type="file" id="fi-d" accept=".zip" onchange="loadZip(this)">
+          <span class="dz-icon">📦</span>
+          <div class="dz-title">Drop a .zip file here or tap to browse</div>
+          <div class="dz-sub">Unzips in your browser · Nothing uploaded anywhere</div>
+        </div>
+
+        <div class="results" id="res-d">
+          <div class="divider" style="margin-top:16px;"></div>
+          <div style="margin-bottom:10px;">
+            <span style="font-family:var(--ff-m);font-size:10px;color:var(--muted);letter-spacing:.08em;">▸ FILES INSIDE ZIP</span>
+          </div>
+          <div class="result-files" id="zip-contents"></div>
+          <div style="margin-top:10px;">
+            <button class="mini-btn" id="dl-all-btn" onclick="downloadAll()">⬇️ DOWNLOAD ALL FILES</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ ANALYSE ═══ -->
+  <div class="section" id="s-analyse">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">📊</div>
+        <div>
+          <div class="card-htitle">COMPRESSION ANALYSER</div>
+          <div class="card-hsub">Check how compressible a file is before committing</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="dz" id="dz-a"
+             onclick="document.getElementById('fi-a').click()"
+             ondragover="dzo(event,'dz-a')" ondragleave="dzl('dz-a')"
+             ondrop="dzd(event,'fi-a','dz-a')">
+          <input type="file" id="fi-a" onchange="analyseFile(this)">
+          <span class="dz-icon">🔬</span>
+          <div class="dz-title">Drop any file to analyse its compressibility</div>
+          <div class="dz-sub">Tells you exactly how much space you will save</div>
+        </div>
+
+        <div class="results" id="res-a">
+          <div class="divider" style="margin-top:16px;"></div>
+          <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);">
+            <div class="stat">
+              <div class="stat-lbl">File Name</div>
+              <div class="stat-val" id="a-name" style="font-size:13px;font-family:var(--ff-m);">—</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Original</div>
+              <div class="stat-val" id="a-orig">—</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Compressed</div>
+              <div class="stat-val green" id="a-comp">—</div>
+            </div>
+            <div class="stat">
+              <div class="stat-lbl">Saving</div>
+              <div class="stat-val" id="a-pct">—</div>
+            </div>
+          </div>
+          <div class="stat" id="a-verdict" style="margin-top:10px;text-align:left;">
+            <div class="stat-lbl">VERDICT</div>
+            <div id="a-verdict-text" style="font-family:var(--ff-b);font-size:14px;color:var(--dim);margin-top:4px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ HOW IT WORKS ═══ -->
+  <div class="section" id="s-guide">
+    <div class="card">
+      <div class="card-hdr">
+        <div class="card-hico">📖</div>
+        <div>
+          <div class="card-htitle">HOW COMPRESSION WORKS</div>
+          <div class="card-hsub">Understanding DEFLATE, ZIP, and when compression actually helps</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="info-grid">
+          <div class="ic">
+            <div class="ic-lbl">THE CORE IDEA</div>
+            <div class="ic-val">PATTERNS</div>
+            <div class="ic-sub">Compression finds repeated patterns in data and replaces them with shorter codes. Less repetition = less saving.</div>
+          </div>
+          <div class="ic">
+            <div class="ic-lbl">ALGORITHM USED</div>
+            <div class="ic-val">DEFLATE</div>
+            <div class="ic-sub">The same algorithm inside ZIP, GZIP, and PNG. Combines LZ77 (pattern matching) + Huffman coding (frequency coding).</div>
+          </div>
+          <div class="ic">
+            <div class="ic-lbl">LZ77</div>
+            <div class="ic-val">PATTERNS</div>
+            <div class="ic-sub">Finds repeated sequences anywhere in the file and replaces duplicates with a reference to the first occurrence.</div>
+          </div>
+          <div class="ic">
+            <div class="ic-lbl">HUFFMAN CODING</div>
+            <div class="ic-val">FREQUENCY</div>
+            <div class="ic-sub">Common characters get short binary codes, rare ones get long codes. Like Morse code — E is dot, rare letters are longer.</div>
+          </div>
+        </div>
+
+        <div class="divider" style="margin:20px 0;"></div>
+
+        <div style="margin-bottom:10px;">
+          <span style="font-family:var(--ff-m);font-size:10px;color:var(--muted);letter-spacing:.08em;">▸ HOW MUCH WILL MY FILE COMPRESS?</span>
+        </div>
+        <table class="type-table">
+          <tr>
+            <th>FILE TYPE</th>
+            <th>TYPICAL SAVING</th>
+            <th>WHY</th>
+          </tr>
+          <tr>
+            <td>📄 Text, CSV, HTML, JSON</td>
+            <td><span class="savings-bar" style="width:80px;background:var(--green);"></span> 60–85%</td>
+            <td>Lots of repeated words and patterns</td>
+          </tr>
+          <tr>
+            <td>📝 Word docs (.docx)</td>
+            <td><span class="savings-bar" style="width:60px;background:var(--green);"></span> 40–70%</td>
+            <td>XML inside is very repetitive</td>
+          </tr>
+          <tr>
+            <td>🖼️ BMP, TIFF (uncompressed images)</td>
+            <td><span class="savings-bar" style="width:70px;background:var(--green);"></span> 50–80%</td>
+            <td>Pixel data has lots of repetition</td>
+          </tr>
+          <tr>
+            <td>🖼️ JPEG, HEIC, PNG (photos)</td>
+            <td><span class="savings-bar" style="width:12px;background:var(--amber);"></span> 0–5%</td>
+            <td>Already compressed — ZIP adds overhead</td>
+          </tr>
+          <tr>
+            <td>🎵 MP3, AAC (audio)</td>
+            <td><span class="savings-bar" style="width:10px;background:var(--amber);"></span> 0–3%</td>
+            <td>Already compressed audio format</td>
+          </tr>
+          <tr>
+            <td>🎬 MP4, MOV (video)</td>
+            <td><span class="savings-bar" style="width:8px;background:var(--red);"></span> ~0%</td>
+            <td>Already heavily compressed — no benefit</td>
+          </tr>
+          <tr>
+            <td>📦 ZIP, RAR, 7z</td>
+            <td><span class="savings-bar" style="width:8px;background:var(--red);"></span> ~0%</td>
+            <td>Already compressed — re-zipping wastes time</td>
+          </tr>
+        </table>
+
+        <div style="margin-top:20px;padding:14px;background:rgba(124,58,237,0.06);border:1px solid var(--vborder);border-radius:10px;">
+          <div style="font-family:var(--ff-m);font-size:9.5px;color:var(--violet3);letter-spacing:.08em;margin-bottom:6px;">💡 PRACTICAL ADVICE FOR YOUR PHONE</div>
+          <p style="font-family:var(--ff-b);font-size:13px;color:var(--dim);line-height:1.6;">If your phone storage is full of photos and videos — compression will NOT help much because those files are already compressed. The real savings come from compressing documents, text files, spreadsheets, and raw data. To free phone storage, the best approach is to back up photos to Google Photos or a PC, then delete them from the phone.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /#app -->
+
+<!-- JSZip CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════
+// PARTICLES
+// ═══════════════════════════════════════════
+(()=>{
+  const c=document.getElementById('ptx'),ctx=c.getContext('2d');
+  let W,H,pts=[],af;
+  const resize=()=>{W=c.width=innerWidth;H=c.height=innerHeight;};
+  const P=()=>({x:Math.random()*W,y:Math.random()*H,
+    vx:(Math.random()-.5)*.18,vy:(Math.random()-.5)*.18,
+    r:Math.random()*1.1+.3,a:Math.random()*.2+.05});
+  const draw=()=>{
+    af=requestAnimationFrame(draw);ctx.clearRect(0,0,W,H);
+    pts.forEach(p=>{
+      p.x+=p.vx;p.y+=p.vy;
+      if(p.x<0)p.x=W;if(p.x>W)p.x=0;
+      if(p.y<0)p.y=H;if(p.y>H)p.y=0;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(124,58,237,${p.a})`;ctx.fill();
+    });
+    for(let i=0;i<pts.length;i++)
+      for(let j=i+1;j<pts.length;j++){
+        const dx=pts[i].x-pts[j].x,dy=pts[i].y-pts[j].y,d2=dx*dx+dy*dy;
+        if(d2<7000){
+          ctx.strokeStyle=`rgba(124,58,237,${.028*(1-Math.sqrt(d2)/84)})`;
+          ctx.lineWidth=.35;ctx.beginPath();
+          ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);ctx.stroke();
+        }
+      }
+  };
+  document.addEventListener('visibilitychange',()=>{document.hidden?cancelAnimationFrame(af):requestAnimationFrame(draw);});
+  let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{resize();pts=Array.from({length:45},P);},200);});
+  resize();pts=Array.from({length:45},P);draw();
+})();
+
+// ═══════════════════════════════════════════
+// CURSOR
+// ═══════════════════════════════════════════
+(()=>{
+  if(window.matchMedia('(hover:none)').matches)return;
+  const r=document.getElementById('cr'),d=document.getElementById('cd');
+  r.style.display=d.style.display='block';
+  let mx=0,my=0,rx=0,ry=0;
+  document.addEventListener('mousemove',e=>{
+    mx=e.clientX;my=e.clientY;
+    d.style.transform=`translate(${mx}px,${my}px) translate(-50%,-50%)`;
+  },{passive:true});
+  (function a(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;
+    r.style.transform=`translate(${rx}px,${ry}px) translate(-50%,-50%)`;
+    requestAnimationFrame(a);})();
+  document.querySelectorAll('button,.mtab,.dz,.ic,.dl-btn').forEach(el=>{
+    el.addEventListener('mouseenter',()=>{r.style.width=r.style.height='46px';r.style.opacity='1';},{passive:true});
+    el.addEventListener('mouseleave',()=>{r.style.width=r.style.height='28px';r.style.opacity='.6';},{passive:true});
+  });
+})();
+
+// ═══════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════
+function goTab(name){
+  ['compress','decompress','analyse','guide'].forEach(n=>{
+    document.getElementById(`t-${n}`).classList.toggle('active',n===name);
+    document.getElementById(`s-${n}`).classList.toggle('active',n===name);
+  });
+}
+
+// ═══════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════
+let tT;
+function toast(msg,type=''){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.className=`show ${type}`;
+  clearTimeout(tT);tT=setTimeout(()=>el.className='',3200);
+}
+
+// ═══════════════════════════════════════════
+// FORMAT SIZES
+// ═══════════════════════════════════════════
+function fmtSize(bytes){
+  if(bytes<1024)return bytes+'B';
+  if(bytes<1048576)return(bytes/1024).toFixed(1)+' KB';
+  if(bytes<1073741824)return(bytes/1048576).toFixed(1)+' MB';
+  return(bytes/1073741824).toFixed(2)+' GB';
+}
+
+// ═══════════════════════════════════════════
+// DROP ZONE UTILS
+// ═══════════════════════════════════════════
+function dzo(e,id){e.preventDefault();document.getElementById(id).classList.add('over');}
+function dzl(id){document.getElementById(id).classList.remove('over');}
+function dzd(e,inputId,dzId){
+  e.preventDefault();dzl(dzId);
+  const files=e.dataTransfer.files;
+  if(!files.length)return;
+  try{
+    const dt=new DataTransfer();
+    Array.from(files).forEach(f=>dt.items.add(f));
+    document.getElementById(inputId).files=dt.files;
+    document.getElementById(inputId).dispatchEvent(new Event('change'));
+  }catch(err){
+    // Fallback for browsers without DataTransfer constructor
+    if(inputId==='fi-c'){Array.from(files).forEach(f=>addFileToList(f));}
+    else if(inputId==='fi-d'){loadZipFile(files[0]);}
+    else if(inputId==='fi-a'){analyseFileObj(files[0]);}
+  }
+}
+
+// ═══════════════════════════════════════════
+// COMPRESS TAB
+// ═══════════════════════════════════════════
+let compressFiles=[];
+
+function addFiles(input,mode){
+  Array.from(input.files).forEach(f=>addFileToList(f));
+  input.value='';
+}
+
+function addFileToList(f){
+  if(compressFiles.find(x=>x.name===f.name&&x.size===f.size)){
+    toast('File already added.','warn');return;
+  }
+  compressFiles.push(f);
+  renderFileList();
+  updatePreStats();
+}
+
+function removeFile(idx){
+  compressFiles.splice(idx,1);
+  renderFileList();
+  updatePreStats();
+}
+
+function getFileIcon(name){
+  const ext=name.split('.').pop().toLowerCase();
+  if(['jpg','jpeg','png','gif','webp','heic','bmp','tiff'].includes(ext))return '🖼️';
+  if(['mp4','mov','avi','mkv','webm'].includes(ext))return '🎬';
+  if(['mp3','aac','wav','flac','m4a'].includes(ext))return '🎵';
+  if(['pdf'].includes(ext))return '📄';
+  if(['doc','docx','odt'].includes(ext))return '📝';
+  if(['xls','xlsx','csv'].includes(ext))return '📊';
+  if(['zip','rar','7z','gz','tar'].includes(ext))return '📦';
+  if(['txt','md','log'].includes(ext))return '📃';
+  if(['html','css','js','json','xml','py'].includes(ext))return '💻';
+  return '📁';
+}
+
+function renderFileList(){
+  const fl=document.getElementById('fl-c');
+  fl.innerHTML='';
+  compressFiles.forEach((f,i)=>{
+    const d=document.createElement('div');
+    d.className='file-item';
+    d.innerHTML=`
+      <span class="fi-icon">${getFileIcon(f.name)}</span>
+      <span class="fi-name">${f.name}</span>
+      <span class="fi-size">${fmtSize(f.size)}</span>
+      <button class="fi-remove" onclick="removeFile(${i})">✕</button>`;
+    fl.appendChild(d);
+  });
+  document.getElementById('comp-controls').style.display=compressFiles.length?'block':'none';
+  document.getElementById('res-c').classList.remove('show');
+}
+
+function estimateSaving(files){
+  // Heuristic estimate based on file types
+  let totalOrig=0, totalEst=0;
+  files.forEach(f=>{
+    const ext=f.name.split('.').pop().toLowerCase();
+    let ratio=0.3; // default 30% saving
+    if(['txt','csv','log','html','xml','json','md','py','js','css'].includes(ext))ratio=0.72;
+    else if(['doc','docx','xls','xlsx','odt','ppt','pptx'].includes(ext))ratio=0.55;
+    else if(['bmp','tiff'].includes(ext))ratio=0.65;
+    else if(['jpg','jpeg','png','gif','webp','heic','mp3','aac','mp4','mov','zip','rar','7z','gz'].includes(ext))ratio=0.02;
+    totalOrig+=f.size;
+    totalEst+=f.size*(1-ratio);
+  });
+  const pct=Math.round(((totalOrig-totalEst)/totalOrig)*100);
+  return{orig:totalOrig,est:totalEst,pct:Math.max(1,pct)};
+}
+
+function updatePreStats(){
+  if(!compressFiles.length)return;
+  const e=estimateSaving(compressFiles);
+  document.getElementById('s-count').textContent=compressFiles.length;
+  document.getElementById('s-total').textContent=fmtSize(e.orig);
+  const estEl=document.getElementById('s-est');
+  estEl.textContent=`~${e.pct}%`;
+  estEl.className='stat-val'+(e.pct>20?' green':e.pct>5?' amber':' red');
+}
+
+async function doCompress(){
+  if(!compressFiles.length){toast('Add files first.','warn');return;}
+  const btn=document.getElementById('btn-compress');
+  const prog=document.getElementById('prog-c');
+  const fill=document.getElementById('prog-c-fill');
+  const lbl=document.getElementById('prog-c-lbl');
+  const pct=document.getElementById('prog-c-pct');
+
+  btn.disabled=true;prog.classList.add('show');
+
+  try{
+    const zip=new JSZip();
+    const origSize=compressFiles.reduce((a,f)=>a+f.size,0);
+
+    for(let i=0;i<compressFiles.length;i++){
+      const f=compressFiles[i];
+      lbl.textContent=`Adding: ${f.name}`;
+      const prog_val=Math.round((i/compressFiles.length)*60);
+      fill.style.width=prog_val+'%';pct.textContent=prog_val+'%';
+      const buf=await f.arrayBuffer();
+      zip.file(f.name,buf,{compression:'DEFLATE',compressionOptions:{level:6}});
+      await new Promise(r=>setTimeout(r,10));
+    }
+
+    lbl.textContent='Compressing…';fill.style.width='75%';pct.textContent='75%';
+    await new Promise(r=>setTimeout(r,20));
+
+    const content=await zip.generateAsync({
+      type:'blob',
+      compression:'DEFLATE',
+      compressionOptions:{level:6}
+    },meta=>{
+      const p=75+Math.round(meta.percent*0.25);
+      fill.style.width=p+'%';pct.textContent=p+'%';
+    });
+
+    fill.style.width='100%';pct.textContent='100%';
+
+    const compSize=content.size;
+    const saving=origSize-compSize;
+    const savingPct=Math.round((saving/origSize)*100);
+
+    // Show results
+    document.getElementById('r-orig').textContent=fmtSize(origSize);
+    document.getElementById('r-comp').textContent=fmtSize(compSize);
+    const savedEl=document.getElementById('r-saved');
+    savedEl.textContent=`${savingPct}% (${fmtSize(Math.abs(saving))})`;
+    savedEl.className='stat-val'+(savingPct>10?' green':savingPct>0?' amber':' red');
+
+    // Download button
+    const fname=compressFiles.length===1
+      ?compressFiles[0].name+'.zip'
+      :`ziptor-${Date.now()}.zip`;
+
+    const dlBtn=document.getElementById('dl-zip-btn');
+    dlBtn.onclick=()=>{
+      const url=URL.createObjectURL(content);
+      const a=document.createElement('a');a.href=url;a.download=fname;
+      document.body.appendChild(a);a.click();document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast(`Downloaded: ${fname}`,'ok');
+    };
+
+    document.getElementById('res-c').classList.add('show');
+
+    if(savingPct>10)toast(`Compressed! Saved ${savingPct}% 🎉`,'ok');
+    else if(savingPct>0)toast(`Compressed. Minimal saving (${savingPct}%) — file may already be compressed.`,'warn');
+    else toast('No saving — file is already compressed or incompressible.','warn');
+
+  }catch(e){
+    toast('Compression failed: '+e.message,'err');
+    console.error(e);
+  }finally{
+    btn.disabled=false;prog.classList.remove('show');
+  }
+}
+
+function resetCompress(){
+  compressFiles=[];renderFileList();
+  document.getElementById('res-c').classList.remove('show');
+  document.getElementById('comp-controls').style.display='none';
+}
+
+// ═══════════════════════════════════════════
+// DECOMPRESS TAB
+// ═══════════════════════════════════════════
+let zipEntries=[];
+
+function loadZip(input){
+  if(!input.files.length)return;
+  loadZipFile(input.files[0]);
+}
+
+async function loadZipFile(file){
+  try{
+    const buf=await file.arrayBuffer();
+    const zip=await JSZip.loadAsync(buf);
+    zipEntries=[];
+    const contents=document.getElementById('zip-contents');
+    contents.innerHTML='';
+
+    const entries=Object.values(zip.files).filter(f=>!f.dir);
+    if(!entries.length){toast('ZIP is empty or contains only folders.','warn');return;}
+
+    for(const entry of entries){
+      zipEntries.push({entry,name:entry.name});
+      const div=document.createElement('div');
+      div.className='rf-item';
+      div.innerHTML=`
+        <span style="font-size:20px;flex-shrink:0;">${getFileIcon(entry.name)}</span>
+        <div class="rf-info">
+          <div class="rf-name">${entry.name}</div>
+          <div class="rf-meta">Inside the ZIP</div>
+        </div>
+        <button class="dl-btn" data-name="${entry.name}">⬇️ EXTRACT</button>`;
+      div.querySelector('.dl-btn').onclick=()=>extractOne(entry,entry.name);
+      contents.appendChild(div);
+    }
+
+    document.getElementById('res-d').classList.add('show');
+    toast(`Found ${entries.length} file${entries.length>1?'s':''} in ZIP`,'ok');
+  }catch(e){
+    toast('Could not read ZIP file: '+e.message,'err');
+  }
+}
+
+async function extractOne(entry,name){
+  try{
+    const buf=await entry.async('arraybuffer');
+    const blob=new Blob([buf],{type:'application/octet-stream'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;
+    a.download=name.split('/').pop();
+    document.body.appendChild(a);a.click();
+    document.body.removeChild(a);URL.revokeObjectURL(url);
+    toast(`Extracted: ${name.split('/').pop()}`,'ok');
+  }catch(e){toast('Extraction failed: '+e.message,'err');}
+}
+
+async function downloadAll(){
+  for(const{entry,name} of zipEntries){
+    await extractOne(entry,name);
+    await new Promise(r=>setTimeout(r,300));
+  }
+}
+
+// ═══════════════════════════════════════════
+// ANALYSE TAB
+// ═══════════════════════════════════════════
+function analyseFile(input){
+  if(!input.files.length)return;
+  analyseFileObj(input.files[0]);
+}
+
+async function analyseFileObj(file){
+  try{
+    document.getElementById('a-name').textContent=file.name.length>16?file.name.slice(0,13)+'…':file.name;
+    document.getElementById('a-orig').textContent=fmtSize(file.size);
+    document.getElementById('a-comp').textContent='…';
+    document.getElementById('a-pct').textContent='…';
+    document.getElementById('res-a').classList.add('show');
+
+    const zip=new JSZip();
+    const buf=await file.arrayBuffer();
+    zip.file(file.name,buf,{compression:'DEFLATE',compressionOptions:{level:6}});
+    const content=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+
+    const compSize=content.size;
+    const saving=file.size-compSize;
+    const savingPct=Math.round((saving/file.size)*100);
+    const savingPctDisplay=Math.max(0,savingPct);
+
+    document.getElementById('a-comp').textContent=fmtSize(compSize);
+    const pctEl=document.getElementById('a-pct');
+    pctEl.textContent=`${savingPctDisplay}%`;
+    pctEl.className='stat-val'+(savingPctDisplay>20?' green':savingPctDisplay>5?' amber':' red');
+
+    let verdict='';
+    if(savingPctDisplay>50)verdict=`✅ Excellent! This file compresses very well. Compressing it will save ${fmtSize(saving)} (${savingPctDisplay}%). Definitely worth it.`;
+    else if(savingPctDisplay>20)verdict=`✅ Good saving. Compressing saves ${fmtSize(saving)} (${savingPctDisplay}%). Worth doing for storage or sharing.`;
+    else if(savingPctDisplay>5)verdict=`⚠️ Small saving of ${fmtSize(Math.abs(saving))} (${savingPctDisplay}%). This file type has limited compressibility — it may already contain some compression.`;
+    else verdict=`❌ No meaningful saving (${savingPctDisplay}%). This file is already compressed (e.g. JPEG, MP4, MP3, ZIP). Compressing it will not free up significant storage.`;
+
+    document.getElementById('a-verdict-text').textContent=verdict;
+    toast('Analysis complete','ok');
+  }catch(e){toast('Analysis failed: '+e.message,'err');}
+}
+
+// ═══════════════════════════════════════════
+// NETWORK STATUS
+// ═══════════════════════════════════════════
+function netStatus(){
+  const p=document.getElementById('net-pill');
+  p.textContent=navigator.onLine?'● ONLINE':'● OFFLINE';
+  p.style.color=navigator.onLine?'var(--green)':'var(--amber)';
+}
+window.addEventListener('online',netStatus);
+window.addEventListener('offline',netStatus);
+window.addEventListener('load',netStatus);
+
+// ═══════════════════════════════════════════
+// PWA
+// ═══════════════════════════════════════════
+let deferredPrompt=null;
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('/ziptor-sw.js')
+      .then(r=>console.log('[SW]',r.scope))
+      .catch(e=>console.warn('[SW]',e));
+  });
+}
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredPrompt=e;
+  document.getElementById('ib').classList.add('show');
+});
+window.addEventListener('appinstalled',()=>{
+  deferredPrompt=null;hideIB();
+  toast('ZIPTOR installed! 🗜️','ok');
+});
+function doInstall(){
+  if(!deferredPrompt){toast('Open in Chrome to install.','warn');return;}
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(c=>{
+    if(c.outcome==='accepted')toast('Installing…','ok');
+    deferredPrompt=null;hideIB();
+  });
+}
+function hideIB(){document.getElementById('ib').classList.remove('show');}
+</script>
+</body>
+</html>
